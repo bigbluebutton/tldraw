@@ -373,3 +373,50 @@ describe('Custom shapes', () => {
 		expect(editor.getCurrentToolId()).toBe('card')
 	})
 })
+
+describe('WebKit gesture events', () => {
+	// Safari fires gesturestart / gesturechange / gestureend for pinch zoom. The editor must block
+	// them only inside its container, so that the rest of the page can still be pinch zoomed.
+	const gestureEvents = ['gesturestart', 'gesturechange', 'gestureend']
+
+	function renderFocusedEditor() {
+		let editor = {} as Editor
+		const rendered = render(
+			<>
+				<div data-testid="outside" />
+				<TldrawEditor
+					initialState="select"
+					tools={defaultTools}
+					autoFocus
+					onMount={(e) => {
+						editor = e
+					}}
+				>
+					<Canvas />
+				</TldrawEditor>
+			</>
+		)
+		act(() => editor.updateInstanceState({ isFocused: true }))
+		return rendered
+	}
+
+	function dispatchGesture(target: Element, type: string) {
+		const event = new Event(type, { bubbles: true, cancelable: true })
+		target.dispatchEvent(event)
+		return event
+	}
+
+	it.each(gestureEvents)('prevents %s inside the editor', async (type) => {
+		const rendered = renderFocusedEditor()
+		await screen.findByTestId('canvas')
+		const canvas = rendered.container.querySelector('.tl-canvas')!
+		expect(dispatchGesture(canvas, type).defaultPrevented).toBe(true)
+	})
+
+	it.each(gestureEvents)('does not prevent %s outside the editor', async (type) => {
+		renderFocusedEditor()
+		await screen.findByTestId('canvas')
+		expect(dispatchGesture(screen.getByTestId('outside'), type).defaultPrevented).toBe(false)
+		expect(dispatchGesture(document.body, type).defaultPrevented).toBe(false)
+	})
+})
